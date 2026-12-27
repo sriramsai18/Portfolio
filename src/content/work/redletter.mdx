@@ -1,0 +1,51 @@
+export const meta = {
+  order: 1,
+  title: "Redletter",
+  category: "AI",
+  summary: "A self-healing RAG pipeline that answers questions about 40 public contracts in their own words, and says when it is not sure.",
+  facts: [{ value: "57 of 63", label: "answers shown without “Not sure” were correct in a 261-question test" }],
+  tags: ["Python", "FAISS", "BM25", "Ollama", "LangGraph", "FastAPI"],
+  date: "December 2026",
+  links: [{ label: "View code", href: "https://github.com/sriramsai18/Red-Letter" }],
+  still: "/stills/redletter.webp",
+  stillAlt: "A contract page with one clause marked in red",
+};
+
+## The problem
+
+A language model that paraphrases a contract can sound right and be wrong. Someone reading a contract needs the exact words, where they are, and an honest “I don't know” when the contract does not answer.
+
+## The approach
+
+Redletter only quotes. Every answer is text from the contract, shown with its section and page. If no quote passes the checks, it says “No clear answer” and keeps the near misses for a person to read.
+
+A second model is trained to doubt the first one. When it doubts that a quote answers the question, the answer is marked “Not sure”. It is a DeBERTa-v3 model fine-tuned on about 45,000 labelled pairs from 228 contracts that no question set uses.
+
+## Architecture
+
+<Flow steps={[
+  ["Search", "Keywords (BM25) and meaning (embeddings) find candidate passages."],
+  ["Rerank", "A reranker keeps the best five."],
+  ["Quote", "qwen2.5:3b, running on the laptop, quotes a clause."],
+  ["Check", "Exact words? Right subject? Does it answer the question?"],
+  ["Judge", "The trained model agrees, or the answer is marked “Not sure”."],
+]} />
+
+New settings are compared on practice questions, then run once on a gate set before they go live. A `rollback` command undoes a change.
+
+## Measured result
+
+261 questions on 60 contracts from companies used nowhere else in the project, run once.
+
+<Results rows={[
+  ["Correct, among answers without “Not sure”", "57 of 63 (90%)"],
+  ["Correct, among answers with “Not sure”", "3 of 23 (13%)"],
+  ["Answerable questions answered correctly", "60 of 152"],
+  ["Questions with no answer that were answered anyway", "9 of 109"],
+]} />
+
+“Correct” means every quote comes from a clause that legal experts labelled for that question in the CUAD dataset.
+
+## Limits
+
+It refuses often, and it can still be wrong without a warning. Only English business contracts have been measured, and scanned PDFs do not work. It is a reading aid, not legal advice.

@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ground: #e6eaf2;
+  --color-sheet: #ffffff;
+  --color-ink: #121a2e;
+  --color-muted: #4a5469;
+  --color-rule: #cbd3e2;
+  --color-blue: #2340c9;
+  --color-red: #b3221a;
+  --font-display: var(--font-bricolage), "Segoe UI", sans-serif;
+  --font-sans: var(--font-instrument), "Segoe UI", sans-serif;
+  --breakpoint-lg: 960px;
+}
+
+@layer base {
+  html { background: var(--color-ground); color: var(--color-ink); scroll-padding-top: 5rem; }
+  body { font-family: var(--font-sans); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); line-height: 1.12; text-wrap: balance; }
+  :focus-visible { outline: 3px solid var(--color-blue); outline-offset: 3px; }
+  button { cursor: pointer; }
+}
+
+@layer components {
+  /* A sheet of paper lying on the ground colour. */
+  .sheet { background: var(--color-sheet); border-radius: 3px; box-shadow: 0 1px 0 #c3ccdd, 0 14px 34px -18px rgb(18 26 46 / 0.35); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1.1rem;
+    border: 1.5px solid var(--color-ink); border-radius: 4px; font-weight: 600; font-size: 0.95rem;
+    background: transparent; color: var(--color-ink); text-decoration: none;
+  }
+  .btn:hover { background: var(--color-ink); color: #fff; }
+  .btn-main { background: var(--color-blue); border-color: var(--color-blue); color: #fff; }
+  .btn-main:hover { background: #1a32a3; border-color: #1a32a3; }
+
+  .link { color: var(--color-blue); text-decoration: underline; text-underline-offset: 3px; }
+  .link:hover { color: var(--color-ink); }
+
+  /* Case study text */
+  .study { max-width: 68ch; }
+  .study h2 { font-size: 1.6rem; font-weight: 700; margin: 2.6rem 0 0.7rem; }
+  .study h2:first-child { margin-top: 0; }
+  .study p { margin-bottom: 1rem; font-size: 1.05rem; line-height: 1.7; }
+  .study code { background: var(--color-ground); padding: 0.1em 0.35em; border-radius: 3px; font-size: 0.92em; }
+}
+
+/* Recordings instead of the scene: close the gaps left for it. */
+.still [data-stop]:not(.hero) { min-height: 0; }
+.still .ask { padding-top: 3rem; padding-bottom: 3rem; }
+.still .slot { height: auto; padding-block: 1.5rem; }
+
+/* No visible frame around a recording: its edges fade into the page. */
+.faded {
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%, #000 84%, transparent);
+  mask-composite: intersect;
+}
+
+/* The clause that Redletter found */
+.mark-answer { color: var(--color-red); }
+.mark-unsure { color: #7a5200; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}

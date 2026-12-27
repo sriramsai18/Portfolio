@@ -1,0 +1,51 @@
+export const meta = {
+  order: 3,
+  title: "Real-time order analytics",
+  category: "Data engineering",
+  summary: "Streams order events, removes duplicates, handles late arrivals and flags revenue drops on a live dashboard.",
+  facts: [
+    { value: "~1,000", label: "synthetic orders a second" },
+    { value: "3.5–4.3 s", label: "p95 latency at steady state" },
+  ],
+  tags: ["Kafka", "Spark Structured Streaming", "Delta Lake", "PostgreSQL", "Grafana"],
+  date: "December 2026",
+  links: [{ label: "View code", href: "https://github.com/sriramsai18/Realtime-Order-Analytics" }],
+  still: "/stills/orders.webp",
+  stillAlt: "Three lanes of order slips passing a gate, with a revenue bar chart behind them",
+};
+
+## The problem
+
+Daily sales reports show a drop in revenue long after it started. The same events also arrive twice, or late, so a quick count is a wrong count.
+
+## The approach
+
+Orders are read as they happen. Spark removes duplicates inside a time window and still accepts events that are a little late. Both stores are written so that repeating a batch changes nothing.
+
+A minute counts as a drop when it falls below 70% of the recent average. Minutes with fewer than 100 orders are left out of that average.
+
+## Architecture
+
+<Flow steps={[
+  ["Producer", "Synthetic orders, with duplicates and late events added on purpose."],
+  ["Kafka", "One topic, three partitions."],
+  ["Spark", "Watermark and duplicate removal."],
+  ["Delta Lake and PostgreSQL", "Two stores, each safe to write twice."],
+  ["Grafana", "Revenue per minute, drops and latency."],
+]} />
+
+## Measured result
+
+Two-minute runs at about 1,000 orders a second on one laptop. Latency is from sending an order to its row being saved in PostgreSQL.
+
+<Results rows={[
+  ["p95 latency at steady state, two runs", "3.49 s and 4.27 s"],
+  ["p95 latency including the first minute, two runs", "9.06 s and 10.07 s"],
+  ["Duplicate rows, missing orders, wrong amounts", "0, 0 and 0"],
+]} />
+
+A run at 500 orders a second, with Spark restarted in the middle, also ended with no duplicates and nothing missing.
+
+## Limits
+
+Rates above 1,000 orders a second were not tested. Events older than the 10-minute window are dropped by design and counted separately.

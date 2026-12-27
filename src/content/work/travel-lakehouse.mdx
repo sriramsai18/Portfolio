@@ -1,0 +1,50 @@
+export const meta = {
+  order: 2,
+  title: "Travel booking lakehouse",
+  category: "Data engineering",
+  summary: "Batch pipeline that turns messy booking files into tested, query-ready tables. Bad rows are quarantined, and a failed check stops publishing.",
+  facts: [{ value: "5M", label: "synthetic bookings to published tables in 32 minutes on a laptop" }],
+  tags: ["PySpark", "Delta Lake", "dbt", "Airflow 3", "Docker"],
+  date: "December 2026",
+  links: [{ label: "View code", href: "https://github.com/sriramsai18/Travel-lakehouse" }],
+  still: "/stills/lakehouse.webp",
+  stillAlt: "Loose sheets becoming tidy bronze, silver and gold stacks, with a few set aside",
+};
+
+## The problem
+
+Booking files arrive with duplicates, late corrections, unknown vendors and broken rows. If they go straight into reports, nobody can tell which numbers to trust.
+
+## The approach
+
+Each layer has one job. Bronze keeps every row as it arrived. Silver cleans, removes duplicates and moves bad rows to a quarantine table with a reason. Gold is a tested star schema for questions.
+
+Every row is counted at each step: Bronze must equal Silver plus quarantined plus duplicates. If a check fails, the run stops before publishing and readers keep the last good version.
+
+## Architecture
+
+<Flow steps={[
+  ["Landing", "Daily CSV and JSONL files in S3-compatible storage."],
+  ["Bronze", "PySpark, append-only and checksummed."],
+  ["Silver", "PySpark and Delta MERGE, with a quarantine table."],
+  ["Gold", "A dbt star schema, tested and reconciled."],
+  ["Publish", "Only when every check has passed."],
+]} />
+
+Airflow 3 runs one load per arrival day. Loads are retried; checks are not.
+
+## Measured result
+
+Time from landing files to published Gold tables, on one laptop with synthetic data. These are single runs, added up from the step times. At 5 million bookings two tests had to be fixed and run again.
+
+<Results rows={[
+  ["100,000 bookings (410,025 source rows)", "4.8 min"],
+  ["1,000,000 bookings (4,092,248 source rows)", "7.4 min"],
+  ["5,000,000 bookings (20,456,000 source rows)", "31.9 min"],
+]} />
+
+I also broke the vendor join on purpose. A dbt test failed, Airflow stopped before `publish`, and the published table kept all 92,953 bookings.
+
+## Limits
+
+Gold is rebuilt in full on every run. The AWS version has only run against a mock of AWS, not a real account.

@@ -1,0 +1,44 @@
+export const meta = {
+  order: 4,
+  title: "Neeladriraopeta at Sankranti",
+  category: "Web",
+  summary: "A 3D walk through my village in Andhra Pradesh during the Sankranti festival: temples, the canal bridge, bonfires and kites.",
+  facts: [],
+  tags: ["React", "Three.js", "Vite"],
+  date: "December 2026",
+  links: [
+    { label: "Visit the village", href: "https://neeladriraopeta.vercel.app" },
+    { label: "View code", href: "https://github.com/sriramsai18/Neeladriraopeta" },
+  ],
+  still: "/stills/village.webp",
+  stillAlt: "Paper kites over a small paper village beside a canal",
+};
+
+## The problem
+
+A map shows where a village is, not what it is like. I wanted people who have never been to Neeladriraopeta to see it during Sankranti, on whatever phone they have.
+
+## The approach
+
+The village is laid out from its aerial map, at one unit per metre. Roads, canals, fields and the highway are traced by hand. A Python script with OpenCV finds the houses and trees.
+
+Scrolling moves the camera from the highway through the temples and over the canal bridge to the celebrations. Visitors can also press play for a tour of about 70 seconds, or explore on their own.
+
+## Architecture
+
+<Flow steps={[
+  ["Map", "Roads, water and fields traced from the aerial picture."],
+  ["Script", "OpenCV finds houses and trees and writes one JSON file."],
+  ["Scene", "React Three Fiber builds the village from that file."],
+  ["Life", "About 230 people walk the lanes between houses, temples and fires."],
+]} />
+
+The sound is made in the browser, so there are no audio files to download.
+
+## Result
+
+The village is live, made for phones first. I have not published performance measurements for it.
+
+## Limits
+
+Positions come from the map, but heights, wall colours and building styles are invented. The celebration ground is an imagined layout on open land beside the bridge.
