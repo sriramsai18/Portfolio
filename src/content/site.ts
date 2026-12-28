@@ -29,12 +29,15 @@ export const PROFILE = {
 
 export const PROJECTS: Project[] = [
   {
-    title: "ClearWave AI",
-    category: "AI",
-    summary: "Web app that removes noise from recordings, then transcribes and translates the speech.",
-    tags: ["React", "Node.js", "FastAPI", "Whisper", "MongoDB"],
-    date: "March 2026",
-    links: [{ label: "Live app", href: "https://www.clearwaveai.in" }],
+    title: "Neeladriraopeta at Sankranti",
+    category: "Web",
+    summary: "A 3D walk through my village in Andhra Pradesh during the Sankranti festival: temples, the canal bridge, bonfires and kites.",
+    tags: ["React", "Three.js", "Vite"],
+    date: "December 2026",
+    links: [
+      { label: "Visit the village", href: "https://neeladriraopeta.vercel.app" },
+      { label: "View code", href: "https://github.com/sriramsai18/Neeladriraopeta" },
+    ],
   },
   {
     title: "QueryDocs AI",

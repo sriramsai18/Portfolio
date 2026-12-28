@@ -11,14 +11,15 @@ const CLIPS = {
   // section, width, height, subject in the middle, sample question to ask
   "hero-wide": [0, 1280, 720, false],
   "hero-tall": [0, 540, 1168, false],
-  ask: [1, 1280, 720, true],
-  redletter: [2, 1280, 560, true],
-  lakehouse: [3, 1280, 560, true],
-  orders: [4, 1280, 560, true],
-  village: [5, 1280, 560, true],
-  "question-0": [1, 1280, 720, true, 0],
-  "question-1": [1, 1280, 720, true, 1],
-  "question-2": [1, 1280, 720, true, 2],
+  receipts: [1, 1280, 560, true],
+  ask: [2, 1280, 720, true],
+  redletter: [3, 1280, 560, true],
+  lakehouse: [4, 1280, 560, true],
+  orders: [5, 1280, 560, true],
+  clearwave: [6, 1280, 560, true],
+  "question-0": [2, 1280, 720, true, 0],
+  "question-1": [2, 1280, 720, true, 1],
+  "question-2": [2, 1280, 720, true, 2],
 };
 const RUN = 10.5; // seconds: a question takes 9, then the camera settles on the page
 

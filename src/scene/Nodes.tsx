@@ -8,11 +8,11 @@ const dummy = new THREE.Object3D();
 const colour = new THREE.Color();
 
 /** Skips drawing anything the camera is nowhere near. */
-export function Near({ x, reach = 27, children }: { x: number; reach?: number; children: ReactNode }) {
+export function Near({ x, reach = 27, scale = 1, children }: { x: number; reach?: number; scale?: number; children: ReactNode }) {
   const group = useRef<THREE.Group>(null);
   const camera = useThree((s) => s.camera);
   useFrame(() => { group.current!.visible = Math.abs(camera.position.x - x) < reach; });
-  return <group ref={group} position-x={x}>{children}</group>;
+  return <group ref={group} position={[x, FLOOR * (1 - scale), 0]} scale={scale}>{children}</group>; // stays on the floor
 }
 
 function Label({ text, at, width = 2, tint = "#121a2e" }: { text: string; at: [number, number, number]; width?: number; tint?: string }) {
@@ -78,6 +78,205 @@ function MovingSlips({ count, place }: { count: number; place: (i: number, t: nu
       <instancedMesh ref={mesh} args={[geometry, paper, count]} frustumCulled={false} />
       <instancedMesh ref={shade} args={[geometry, shadow, count]} frustumCulled={false} renderOrder={1} />
     </>
+  );
+}
+
+// ------------------------------------------------------------------ Receipt VLM
+const CYCLE = 8; // seconds for one receipt
+const PRINT = { w: 640, h: 1300 };
+const RECEIPT = { x: -2.5, w: 3, h: (3 * PRINT.h) / PRINT.w };
+const SCAN = { from: 1.2, to: 4.6 };
+const CARD = { x: 2.35, top: 1.95, gap: 0.86, w: 3.9, h: 0.68 };
+
+// What the model reads and where it is printed. The shop is made up, and the total is misread on purpose:
+// the last step adds up the numbers and asks a person to look.
+const FIELDS = [
+  { key: "vendor_name", value: "SAMPLE STORE", row: 118, tall: 84 },
+  { key: "date", value: "2018-03-23", row: 252, tall: 58 },
+  { key: "line_items", value: "2 items", row: 478, tall: 270 },
+  { key: "subtotal", value: "12.60", row: 726, tall: 58 },
+  { key: "tax", value: "0.76", row: 796, tall: 58 },
+  { key: "total", value: "14.36", row: 896, tall: 80 },
+];
+const rowY = (row: number) => RECEIPT.h * (0.5 - row / PRINT.h);
+const readAt = (row: number) => SCAN.from + ((SCAN.to - SCAN.from) * row) / PRINT.h;
+const CHECK = readAt(FIELDS[5].row) + 1.3;
+
+function drawReceipt(c: CanvasRenderingContext2D) {
+  const { w, h } = PRINT;
+  // torn along the top and bottom
+  c.beginPath();
+  for (let i = 0; i <= 32; i++) c.lineTo((i * w) / 32, i % 2 ? 0 : 16);
+  for (let i = 32; i >= 0; i--) c.lineTo((i * w) / 32, i % 2 ? h : h - 16);
+  c.fillStyle = "#fffefb";
+  c.fill();
+  c.fillStyle = "#121a2e";
+  const print = (text: string, y: number, x: "left" | "center" | "right" = "left", font = "600 38px") => {
+    c.font = `${font} Consolas, Menlo, monospace`;
+    c.textAlign = x;
+    c.fillText(text, x === "left" ? 48 : x === "right" ? w - 48 : w / 2, y);
+  };
+  print("SAMPLE STORE", 138, "center", "800 66px");
+  print("Made-up receipt", 190, "center", "500 30px");
+  print("23/03/2018", 264); print("14:05", 264, "right");
+  print("-".repeat(26), 318, "center");
+  print("NOTEBOOK A5", 382); print("2 x 4.50", 436); print("9.00", 436, "right");
+  print("PEN BLUE", 536); print("3 x 1.20", 590); print("3.60", 590, "right");
+  print("-".repeat(26), 660, "center");
+  print("Subtotal", 738); print("12.60", 738, "right");
+  print("Tax 6%", 808); print("0.76", 808, "right");
+  print("TOTAL", 916, "left", "800 58px"); print("13.36", 916, "right", "800 58px");
+  print("THANK YOU", 1030, "center");
+  const r = random(3);
+  for (let x = 110; x < w - 110;) { const bar = 3 + Math.floor(r() * 9); c.fillRect(x, 1080, bar, 120); x += bar + 4 + Math.floor(r() * 8); }
+}
+
+function drawCard(c: CanvasRenderingContext2D, fonts: { display: string; body: string }, key: string, value: string) {
+  c.fillStyle = "#fffefb";
+  c.fillRect(0, 0, 780, 136);
+  c.fillStyle = "#4a5469";
+  c.font = `500 46px ${fonts.body}`;
+  c.textBaseline = "middle";
+  c.textAlign = "left";
+  c.fillText(key, 36, 71);
+  c.fillStyle = "#121a2e";
+  c.font = `700 52px ${fonts.display}`;
+  c.textAlign = "right";
+  c.fillText(value, 744, 71);
+}
+
+/** Receipts wait their turn, a bar reads each one, and every field flies off to its own line of the answer. */
+export function Receipts({ x }: { x: number }) {
+  const papers = useRef<THREE.InstancedMesh>(null);
+  const marks = useRef<THREE.InstancedMesh>(null);
+  const cards = useRef<THREE.Group>(null);
+  const bar = useRef<THREE.Group>(null);
+  const note = useRef<THREE.Group>(null);
+  // The answer has to stay readable, so on narrow windows the whole scene shrinks to fit.
+  const fit = useThree(({ size }) => (size.width < 960 ? 0.66 : Math.min(1, size.width / size.height / 1.6)));
+  const [paper, frame, print, faces, warning, glow] = useMemo(() => {
+    const g = new THREE.PlaneGeometry(RECEIPT.w, RECEIPT.h, 12, 24);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / (RECEIPT.w / 2);
+      const v = p.getY(i) / (RECEIPT.h / 2);
+      p.setZ(i, 0.1 * u * u + 0.9 * Math.max(0, -v - 0.6) ** 2);
+    }
+    g.computeVertexNormals();
+    const post = RECEIPT.w / 2 + 0.32;
+    const height = RECEIPT.h / 2 + 0.35 - FLOOR;
+    return [
+      g,
+      mergeGeometries([-post, post].flatMap((px) => [
+        new THREE.BoxGeometry(0.18, height, 0.18).translate(px, FLOOR + height / 2, 0),
+        new THREE.BoxGeometry(0.5, 0.12, 1.7).translate(px, FLOOR + 0.06, 0),
+      ]).concat(new THREE.BoxGeometry(post * 2 + 0.18, 0.18, 0.18).translate(0, FLOOR + height, 0)))!,
+      drawn(PRINT.w, PRINT.h, drawReceipt),
+      FIELDS.map((f) => drawn(780, 136, (c, fonts) => drawCard(c, fonts, f.key, f.value))),
+      drawn(780, 116, (c, fonts) => {
+        c.fillStyle = "#8a5c00";
+        c.fillRect(0, 0, 780, 116);
+        c.fillStyle = "#ffffff";
+        c.font = `700 46px ${fonts.display}`;
+        c.textBaseline = "middle";
+        c.textAlign = "center";
+        c.fillText("Check: 12.60 + 0.76 ≠ 14.36", 390, 60);
+      }),
+      drawn(8, 64, (c) => {
+        const fade = c.createLinearGradient(0, 0, 0, 64);
+        fade.addColorStop(0, "rgba(79,107,255,0)");
+        fade.addColorStop(1, "rgba(79,107,255,0.5)");
+        c.fillStyle = fade;
+        c.fillRect(0, 0, 8, 64);
+      }),
+    ] as const;
+  }, []);
+
+  useFrame(({ clock }) => {
+    const m = papers.current!;
+    if (!m.parent?.visible) return;
+    const t = clock.elapsedTime;
+    // tools/stills.mjs sets data-second to photograph the moment when everything has been read.
+    const s = Number(document.documentElement.dataset.second ?? t) % CYCLE;
+    const step = THREE.MathUtils.smoothstep;
+
+    // The line moves up one place. The receipt that was read falls away, like every slip that is done with.
+    const moved = step(s, 0, 1.1);
+    for (let i = 0; i < 6; i++) {
+      const place = Math.max(0, i - moved);
+      const fall = i === 0 ? moved : 0;
+      dummy.position.set(RECEIPT.x - place * 2.1, Math.sin(t * 0.7 + place * 1.3) * 0.05 * Math.min(1, place) - fall * fall * 3.4, -place * 3.2 + fall * 1.4);
+      dummy.rotation.set(-fall * 1.3, Math.min(1, place) * 0.3, fall * 0.25);
+      dummy.scale.setScalar((1 - step(fall, 0.5, 1)) * (i === 5 ? moved : 1));
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+
+    const down = THREE.MathUtils.clamp((s - SCAN.from) / (SCAN.to - SCAN.from), 0, 1);
+    const reading = step(s, SCAN.from - 0.3, SCAN.from) * (1 - step(s, SCAN.to, SCAN.to + 0.4));
+    bar.current!.position.y = RECEIPT.h * (0.5 - down * (1 - step(s, 6.4, 7.6)));
+    (bar.current!.children[1] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>).material.opacity = reading;
+
+    const doubt = step(s, CHECK, CHECK + 0.4) * (1 - step(s, 7.3, 7.6));
+    FIELDS.forEach((f, i) => {
+      const read = readAt(f.row);
+      const leave = step(s, 7.2 + i * 0.05, 7.7 + i * 0.05);
+
+      const mark = step(s, read - 0.12, read + 0.3) * (1 - leave);
+      dummy.position.set(RECEIPT.x - (RECEIPT.w - 0.3) * 0.5 * (1 - mark), rowY(f.row), 0.13);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(Math.max(0.0001, (RECEIPT.w - 0.3) * mark), (f.tall / PRINT.h) * RECEIPT.h, 1);
+      dummy.updateMatrix();
+      marks.current!.setMatrixAt(i, dummy.matrix);
+      marks.current!.setColorAt(i, colour.set("#4f6bff").lerp(colour2.set("#e0a21b"), i === 5 ? doubt : 0));
+
+      const fly = step(s, read + 0.1, read + 1.15);
+      const card = cards.current!.children[i] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+      card.visible = fly > 0 && leave < 1;
+      card.position.set(
+        THREE.MathUtils.lerp(RECEIPT.x, CARD.x, fly) + leave * leave * 2.5,
+        THREE.MathUtils.lerp(rowY(f.row), CARD.top - i * CARD.gap, fly) + Math.sin(t * 0.9 + i * 0.7) * 0.025,
+        0.2 + Math.sin(fly * Math.PI) * 1.6,
+      );
+      card.rotation.set(0, Math.sin(fly * Math.PI) * -0.5, Math.sin(fly * Math.PI) * 0.12);
+      card.scale.setScalar((0.55 + 0.45 * fly) * Math.min(1, fly * 6) * (1 - leave));
+      card.material.color.set("#ffffff").lerp(colour2.set("#ffdf94"), i === 5 ? doubt : 0);
+    });
+    marks.current!.instanceMatrix.needsUpdate = true;
+    marks.current!.instanceColor!.needsUpdate = true;
+
+    // The warning unfolds from under the total.
+    note.current!.visible = doubt > 0;
+    note.current!.rotation.x = (1 - doubt) * -1.5;
+  });
+
+  return (
+    <Near x={x} scale={fit}>
+      <mesh geometry={frame} position-x={RECEIPT.x}><meshStandardMaterial color="#2340c9" roughness={0.45} /></mesh>
+      <instancedMesh ref={papers} args={[paper, undefined, 6]} frustumCulled={false}>
+        <meshStandardMaterial map={print} alphaTest={0.5} emissive="#ffffff" emissiveMap={print} emissiveIntensity={0.24} roughness={0.9} side={THREE.DoubleSide} />
+      </instancedMesh>
+      <instancedMesh ref={marks} args={[undefined, undefined, FIELDS.length]} frustumCulled={false} renderOrder={2}>
+        <planeGeometry />
+        <meshBasicMaterial transparent opacity={0.24} depthWrite={false} />
+      </instancedMesh>
+      <group ref={bar} position={[RECEIPT.x, 0, 0.3]}>
+        <mesh><boxGeometry args={[RECEIPT.w + 0.95, 0.13, 0.2]} /><meshStandardMaterial color="#2340c9" emissive="#4f6bff" emissiveIntensity={0.7} roughness={0.4} /></mesh>
+        <mesh position-y={0.55} renderOrder={3}><planeGeometry args={[RECEIPT.w + 0.3, 1]} /><meshBasicMaterial map={glow} transparent depthWrite={false} /></mesh>
+      </group>
+      <group ref={cards}>
+        {FIELDS.map((f, i) => (
+          <mesh key={f.key} visible={false}><planeGeometry args={[CARD.w, CARD.h]} /><meshBasicMaterial map={faces[i]} side={THREE.DoubleSide} /></mesh>
+        ))}
+      </group>
+      <group ref={note} visible={false} position={[CARD.x, CARD.top - 5 * CARD.gap - CARD.h / 2 + 0.03, 0.18]}>
+        <mesh position-y={-0.29}><planeGeometry args={[CARD.w, 0.58]} /><meshBasicMaterial map={warning} side={THREE.DoubleSide} /></mesh>
+      </group>
+      <Label text="JSON" at={[CARD.x, CARD.top + 0.85, 0.2]} width={2.2} />
+      <Shade w={6} d={3} at={[RECEIPT.x - 0.4, -0.4]} />
+      <Shade w={6} d={2.4} at={[CARD.x - 0.4, -0.3]} strength={0.2} />
+    </Near>
   );
 }
 
@@ -211,97 +410,92 @@ export function Orders({ x }: { x: number }) {
   );
 }
 
-// ------------------------------------------------------------------ The village, folded from paper
-const KITES = ["#b3221a", "#0f7a63", "#f2941d", "#2340c9", "#d23f7a", "#f2c230"];
+// ------------------------------------------------------------------ ClearWave: a recording passes a gate that keeps the noise
+const SAMPLES = 92;
+const REACH = 11.5;
+const WAVE_Y = -0.55;
+const VOICE = Array.from({ length: SAMPLES }, (_, i) => {
+  const a = (i / SAMPLES) * Math.PI * 2;
+  const word = Math.max(0, Math.sin(a * 7 + Math.sin(a * 2) * 1.3)) ** 0.6;
+  return 0.14 + word * (1.3 + 1.9 * Math.abs(Math.sin(i * 1.9)));
+});
 
-function kiteGeometry() {
-  // Four folds with a slight ridge, and a tail of small bows.
-  const g = new THREE.BufferGeometry();
-  const top = [0, 0.8, 0], left = [-0.62, 0.12, 0], right = [0.62, 0.12, 0], low = [0, -0.9, 0], mid = [0, 0.12, 0.13];
-  const pos = [top, left, mid, top, mid, right, left, low, mid, mid, low, right].flat();
-  for (let i = 0; i < 4; i++) {
-    const y = -1.1 - i * 0.28, s = 0.1, dx = Math.sin(i * 1.4) * 0.1;
-    pos.push(dx - s, y + s, 0, dx - s, y - s, 0, dx, y, 0, dx + s, y + s, 0, dx, y, 0, dx + s, y - s, 0);
-  }
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-function houseGeometries() {
-  const walls: THREE.BufferGeometry[] = [];
-  const roofs: THREE.BufferGeometry[] = [];
-  const trees: THREE.BufferGeometry[] = [];
-  const r = random(21);
-  const put = (g: THREE.BufferGeometry, px: number, pz: number, ry: number) => g.rotateY(ry).translate(px, FLOOR, pz);
-  for (let i = 0; i < 26; i++) {
-    const row = Math.floor(i / 9);
-    const px = -8.4 + (i % 9) * 2.05 + (r() - 0.5) * 0.6;
-    const pz = -1.2 - row * 2.6 + (r() - 0.5) * 0.7;
-    const w = 1.05 + r() * 0.45, d = 0.9 + r() * 0.3, h = 0.6 + r() * 0.35, ry = (r() - 0.5) * 0.5;
-    walls.push(put(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), px, pz, ry));
-    const roof = new THREE.CylinderGeometry(0.001, 0.72, 0.5, 4, 1).rotateY(Math.PI / 4).scale(w * 1.16, 1, d * 1.16);
-    roofs.push(put(roof.translate(0, h + 0.25, 0), px, pz, ry));
-    if (r() > 0.35) trees.push(put(new THREE.IcosahedronGeometry(0.34 + r() * 0.24, 0).scale(1, 1.25, 1).translate(0, 0.75, 0), px + 1, pz + 0.6 + r() * 0.4, r() * 3));
-  }
-  // the temple tower, in steps
-  for (let i = 0; i < 6; i++) {
-    const s = 1.7 - i * 0.24;
-    walls.push(new THREE.BoxGeometry(s, 0.42, s * 0.72).translate(-2.6, FLOOR + 0.21 + i * 0.44, 1.2));
-    roofs.push(new THREE.BoxGeometry(s + 0.12, 0.06, s * 0.72 + 0.12).translate(-2.6, FLOOR + 0.43 + i * 0.44, 1.2));
-  }
-  roofs.push(new THREE.ConeGeometry(0.16, 0.4, 8).translate(-2.6, FLOOR + 2.85, 1.2));
-  return [mergeGeometries(walls)!, mergeGeometries(roofs)!, mergeGeometries(trees)!];
-}
-
-export function Village({ x }: { x: number }) {
-  const kites = useRef<THREE.InstancedMesh>(null);
-  const strings = useRef<THREE.LineSegments>(null);
-  const [kite, [walls, roofs, trees], line] = useMemo(() => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12 * 6), 3));
-    return [kiteGeometry(), houseGeometries(), g] as const;
-  }, []);
-
-  useEffect(() => {
-    for (let i = 0; i < 12; i++) kites.current!.setColorAt(i, colour.set(KITES[i % KITES.length]));
-    kites.current!.instanceColor!.needsUpdate = true;
+export function ClearWave({ x }: { x: number }) {
+  const voice = useRef<THREE.InstancedMesh>(null);
+  const noise = useRef<THREE.InstancedMesh>(null);
+  const gate = useMemo(() => {
+    const [w, h, t] = [3.4, 5.8, 0.2];
+    const legs = WAVE_Y - h / 2 - FLOOR;
+    return mergeGeometries([
+      new THREE.BoxGeometry(0.42, t, w + t).translate(0, WAVE_Y + h / 2, 0), new THREE.BoxGeometry(0.42, t, w + t).translate(0, WAVE_Y - h / 2, 0),
+      ...[-w / 2, w / 2].flatMap((z) => [
+        new THREE.BoxGeometry(0.42, h, t).translate(0, WAVE_Y, z),
+        new THREE.BoxGeometry(0.28, legs, 0.16).translate(0, FLOOR + legs / 2, z * 0.8),
+      ]),
+      // the mesh that stops the noise
+      ...[-1.2, -0.8, 0.8, 1.2].map((z) => new THREE.BoxGeometry(0.08, h, 0.04).translate(0, WAVE_Y, z)),
+      ...[-2.2, 2.2].map((y) => new THREE.BoxGeometry(0.08, 0.04, w).translate(0, WAVE_Y + y, 0)),
+    ])!;
   }, []);
 
   useFrame(({ clock }) => {
-    if (!kites.current!.parent?.visible) return;
+    const m = voice.current!;
+    if (!m.parent?.visible) return;
     const t = clock.elapsedTime;
-    const p = line.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < 12; i++) {
-      const a = i * 2.399;
-      dummy.position.set(
-        -7 + ((i * 5) % 12) * 1.28 + Math.sin(t * 0.5 + a) * 0.5,
-        0.1 + ((i * 7) % 5) * 0.85 + Math.sin(t * 0.8 + a * 2) * 0.28,
-        -2.5 + Math.sin(a) * 3,
-      );
-      dummy.rotation.set(-0.25, Math.sin(t * 0.6 + a) * 0.45, Math.sin(t * 0.9 + a) * 0.28 - 0.15);
-      dummy.scale.setScalar(0.85 + ((i * 3) % 4) * 0.16);
+    for (let i = 0; i < SAMPLES; i++) {
+      const px = ((i / SAMPLES + t * 0.045) % 1) * REACH * 2 - REACH;
+      const edge = Math.min(1, (REACH - Math.abs(px)) * 0.8);
+      const clean = THREE.MathUtils.smoothstep(px, -0.15, 0.3);
+      dummy.rotation.set(0, 0, 0);
+      dummy.position.set(px, WAVE_Y, 0);
+      dummy.scale.set(1, VOICE[i] * edge, 1);
       dummy.updateMatrix();
-      kites.current!.setMatrixAt(i, dummy.matrix);
-      p.setXYZ(i * 2, dummy.position.x, dummy.position.y, dummy.position.z);
-      p.setXYZ(i * 2 + 1, dummy.position.x - 1.6 + (i % 3), FLOOR + 0.8, -1.2 - (i % 3) * 2.6);
+      m.setMatrixAt(i, dummy.matrix);
+      m.setColorAt(i, colour.set("#7787ab").lerp(colour2.set("#1f9d7a"), clean));
+
+      // Noise sticks out above and below the voice, and fills the pauses.
+      const hiss = 0.9 + 1.5 * ((i * 0.618034) % 1) + 0.35 * Math.sin(t * 7 + i * 2.3);
+      dummy.position.z = -0.06;
+      dummy.scale.set(1, Math.max(0.0001, (VOICE[i] + hiss) * edge * (1 - clean)), 1);
+      dummy.updateMatrix();
+      noise.current!.setMatrixAt(i, dummy.matrix);
     }
-    kites.current!.instanceMatrix.needsUpdate = true;
-    p.needsUpdate = true;
+    m.instanceMatrix.needsUpdate = true;
+    m.instanceColor!.needsUpdate = true;
+    noise.current!.instanceMatrix.needsUpdate = true;
   });
+
+  // Scraps of noise drift along with the sound. At the gate they drop.
+  const place = (i: number, t: number, o: THREE.Object3D, c: THREE.Color) => {
+    const life = (i * 0.618034 + t * 0.05) % 1;
+    const drop = Math.max(0, life - 0.82) / 0.18;
+    const a = i * 2.399;
+    o.position.set(
+      drop ? -0.45 - drop * 0.9 : -REACH + (life / 0.82) * (REACH - 0.45),
+      Math.max(FLOOR + 0.08, WAVE_Y + Math.sin(a) * 2.5 + Math.sin(t * 0.9 + a) * 0.2 - drop * drop * 7),
+      Math.cos(a * 1.7) * 1.35,
+    );
+    o.rotation.set(a + t * 0.8, a * 1.3 + t * 0.6, a * 0.7);
+    o.scale.setScalar((0.3 + 0.22 * ((i * 0.37) % 1)) * Math.min(1, life * 12, (1 - life) * 10));
+    c.set("#e6a49d");
+  };
 
   return (
     <Near x={x}>
-      <mesh geometry={walls}><meshStandardMaterial color="#fffdf7" roughness={0.9} flatShading /></mesh>
-      <mesh geometry={roofs}><meshStandardMaterial color="#c9603f" roughness={0.85} flatShading /></mesh>
-      <mesh geometry={trees}><meshStandardMaterial color="#3f9a6b" roughness={0.9} flatShading /></mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR + 0.02, 3.1]}><planeGeometry args={[24, 1.3]} /><meshStandardMaterial color="#7fa9dd" roughness={0.35} /></mesh>
-      <instancedMesh ref={kites} args={[kite, undefined, 12]} frustumCulled={false}>
-        <meshStandardMaterial roughness={0.75} side={THREE.DoubleSide} flatShading />
+      <mesh geometry={gate}><meshStandardMaterial color="#2340c9" roughness={0.45} /></mesh>
+      <instancedMesh ref={voice} args={[undefined, undefined, SAMPLES]} frustumCulled={false}>
+        <boxGeometry args={[0.15, 1, 0.5]} />
+        <meshStandardMaterial roughness={0.7} />
       </instancedMesh>
-      <lineSegments ref={strings} geometry={line} frustumCulled={false}><lineBasicMaterial color="#121a2e" transparent opacity={0.28} /></lineSegments>
-      <Shade w={24} d={12} at={[-0.4, -3.6]} strength={0.2} />
-      <Shade w={4} d={3} at={[-3, 0.9]} strength={0.35} />
+      <instancedMesh ref={noise} args={[undefined, undefined, SAMPLES]} frustumCulled={false}>
+        <boxGeometry args={[0.1, 1, 0.34]} />
+        <meshStandardMaterial color="#d9867d" roughness={0.8} />
+      </instancedMesh>
+      <MovingSlips count={60} place={place} />
+      <Label text="Uploaded" at={[-2.5, FLOOR + 0.55, 1.2]} width={2.2} />
+      <Label text="Clean" at={[3.2, FLOOR + 0.55, 1.2]} width={2.2} tint="#14745a" />
+      <Shade w={24} d={3} at={[-0.4, -0.4]} strength={0.22} />
+      <Shade w={4} d={5} at={[-0.4, -0.3]} strength={0.2} />
     </Near>
   );
 }

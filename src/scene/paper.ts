@@ -11,6 +11,8 @@ export const GATE_X = [3, 12.5, 22, 31.4];
 /** Where the page with the answer hangs. */
 export const PAGE_X = 39;
 export const questionX = (travel: number) => 1 + travel * 32;
+/** Which section of the home page holds the sample questions, counted from 0. */
+export const ASK_STOP = 2;
 
 const vertex = /* glsl */ `
   #define TAU 6.2831853

@@ -1,0 +1,56 @@
+export const meta = {
+  order: 5,
+  title: "ClearWave AI",
+  category: "AI",
+  summary: "My final-year team project: a web app that removes the background noise from an uploaded recording, then transcribes, translates and summarizes the speech.",
+  facts: [{ value: "Team of 4", label: "final-year project. I worked on the backend and the AI side" }],
+  tags: ["React", "Node.js", "FastAPI", "Cleanvoice API", "Whisper", "MongoDB"],
+  date: "March 2026",
+  links: [
+    { label: "Live app", href: "https://www.clearwaveai.in" },
+    { label: "View code", href: "https://github.com/sriramsai18/clearwave" },
+  ],
+  still: "/stills/clearwave.webp",
+  stillAlt: "A sound wave covered in red noise passes a blue gate and comes out clean and green",
+};
+
+## The problem
+
+A recording made next to a fan or a busy road is hard to follow, and harder to turn into text. Cleaning it by hand takes audio software that most people do not have.
+
+## The team
+
+ClearWave was our final-year B.Tech project, built by four of us.
+
+<Results rows={[
+  ["Navya, team lead", "Frontend"],
+  ["Divya", "Frontend"],
+  ["Ganesh", "Backend and AI model"],
+  ["Sriram (me)", "Backend and AI model"],
+]} />
+
+## The approach
+
+People upload an audio file or record one in the browser. The app cleans the sound first and transcribes it second, so the speech model hears the clean version. Filler words, stutters and long silences can be taken out in the same step.
+
+A recording goes through several services, so the server sends progress to the page as each step finishes.
+
+## Architecture
+
+<Flow steps={[
+  ["Upload", "The React app sends the file to a Node.js server, which stores it on Cloudinary."],
+  ["Denoise", "A FastAPI service converts the audio and calls the Cleanvoice API to remove the noise."],
+  ["Transcribe", "Whisper large-v3 on Groq, with a local copy as the fallback."],
+  ["Translate", "Helsinki-NLP models, with NLLB and Google Translate as fallbacks."],
+  ["Summarize", "The most useful sentences are picked from the transcript."],
+]} />
+
+The text is saved to the user's account in MongoDB, with a link to the cleaned audio.
+
+## Result
+
+The app is live, with a before and after recording to listen to on its home page. We have not published accuracy or noise measurements for it.
+
+## Limits
+
+Cleanvoice, an outside service, does the noise removal, so the app depends on it being available. Files can be up to 50 MB.

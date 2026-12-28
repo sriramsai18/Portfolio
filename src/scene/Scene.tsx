@@ -5,8 +5,8 @@ import { easing } from "maath";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useScene } from "@/lib/store";
-import { Lakehouse, Orders, PaperPlane, Village } from "./Nodes";
-import { FLOOR, FOG, GROUND, PAGE_X, questionX, SUN } from "./paper";
+import { ClearWave, Lakehouse, Orders, PaperPlane, Receipts } from "./Nodes";
+import { ASK_STOP, FLOOR, FOG, GROUND, PAGE_X, questionX, SUN } from "./paper";
 import { AnswerPage, Gates, QuestionSlip, Slips } from "./Pipeline";
 
 type Stop = { at: [number, number, number]; look: [number, number, number]; side: number; tall?: { at: [number, number, number]; look?: [number, number, number] } };
@@ -15,15 +15,16 @@ type Stop = { at: [number, number, number]; look: [number, number, number]; side
  * One camera position per section of the page. `side` moves the subject sideways to where the text is not:
  * 1 is right, -1 is left. `tall` is the framing for upright screens, where the text sits below instead.
  */
-const X = { lake: 66, orders: 98, village: 130, plane: 160 };
+const X = { receipts: -46, lake: 66, orders: 98, wave: 130, plane: 160 };
 const STOPS: Stop[] = [
   { at: [-6.5, 2.6, 14.5], look: [2.6, 0.5, 0], side: 1, tall: { at: [-14, 3.4, 13], look: [1.4, 0.1, 0] } },
+  { at: [X.receipts + 1, 0.8, 16], look: [X.receipts - 0.15, -0.35, 0], side: 1, tall: { at: [X.receipts + 0.8, 0, 20.5], look: [X.receipts - 0.05, -1.4, 0] } },
   { at: [9.5, 2.4, 16], look: [15.4, 0, 0], side: 1, tall: { at: [8, 2.6, 19], look: [13, 0.3, 0] } },
-  { at: [PAGE_X - 0.4, 0.9, 8.6], look: [PAGE_X, 0.45, 0], side: 1, tall: { at: [PAGE_X - 0.4, 0.8, 19] } },
-  { at: [X.lake - 9, 2.8, 20], look: [X.lake - 0.5, -1.5, 0], side: -1, tall: { at: [X.lake - 17, 4.4, 17], look: [X.lake - 1.4, -1.6, 0] } },
-  { at: [X.orders + 5, 2.4, 14], look: [X.orders, -1.4, 0], side: 1, tall: { at: [X.orders + 9, 3.2, 22] } },
-  { at: [X.village + 1, 0.6, 14], look: [X.village, -0.7, 0], side: -1, tall: { at: [X.village + 2, 0.8, 26] } },
-  { at: [X.village + 13, 2, 14], look: [X.village + 14, 0, 0], side: 0 },
+  { at: [PAGE_X - 0.4, 0.9, 8.6], look: [PAGE_X, 0.45, 0], side: -1, tall: { at: [PAGE_X - 0.4, 0.8, 19] } },
+  { at: [X.lake - 9.5, 2.9, 21.5], look: [X.lake - 1.2, -1.5, 0], side: 1, tall: { at: [X.lake - 17, 4.4, 17], look: [X.lake - 1.4, -1.6, 0] } },
+  { at: [X.orders + 5, 2.4, 14], look: [X.orders, -1.4, 0], side: -1, tall: { at: [X.orders + 9, 3.2, 22] } },
+  { at: [X.wave - 3, 1.6, 15.5], look: [X.wave + 0.8, -0.8, 0], side: 1, tall: { at: [X.wave - 7, 2.4, 23], look: [X.wave + 0.3, -1, 0] } },
+  { at: [X.wave + 13, 2, 14], look: [X.wave + 14, 0, 0], side: 0 },
   { at: [X.plane, 0.8, 11], look: [X.plane, 0.4, 0], side: 1, tall: { at: [X.plane, 0.8, 19] } },
 ];
 
@@ -65,7 +66,7 @@ function Rig() {
     target.getPoint(u, spot);
 
     // While a question is under way the camera walks beside it. Scrolling away lets go.
-    const here = THREE.MathUtils.clamp(1.6 - Math.abs(s.p - 1) * 2.4, 0, 1);
+    const here = THREE.MathUtils.clamp(1.6 - Math.abs(s.p - ASK_STOP) * 2.4, 0, 1);
     easing.damp(s, "follow", travel > 0 || outcome ? here : 0, 0.5, dt);
     if (s.follow > 0.001) {
       const x = travel > 0 && travel < 1 ? questionX(travel) : PAGE_X;
@@ -109,8 +110,8 @@ function Floor() {
       }`,
   }), []);
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[72, FLOOR, -10]} material={material}>
-      <planeGeometry args={[290, 90]} />
+    <mesh rotation-x={-Math.PI / 2} position={[46, FLOOR, -10]} material={material}>
+      <planeGeometry args={[342, 90]} />
     </mesh>
   );
 }
@@ -153,9 +154,10 @@ export default function Scene({ active, onFail }: { active: boolean; onFail: () 
       <Gates />
       <QuestionSlip />
       <AnswerPage />
+      <Receipts x={X.receipts} />
       <Lakehouse x={X.lake} />
       <Orders x={X.orders} />
-      <Village x={X.village} />
+      <ClearWave x={X.wave} />
       <PaperPlane x={X.plane} />
       <Report onFail={onFail} />
     </Canvas>

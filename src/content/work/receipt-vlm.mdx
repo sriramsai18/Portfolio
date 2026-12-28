@@ -1,0 +1,57 @@
+export const meta = {
+  order: 1,
+  title: "Receipt VLM",
+  category: "AI",
+  summary: "A 7B vision-language model I fine-tuned with QLoRA on one free GPU. It turns a photo of a receipt or invoice into checked JSON, and flags the fields a person should look at.",
+  facts: [
+    { value: "0.82 → 0.92", label: "field-level F1 before and after fine-tuning, on 250 test receipts" },
+    { value: "98.8%", label: "of answers fit the schema, up from 67.6%" },
+  ],
+  tags: ["Qwen2.5-VL-7B", "QLoRA", "Hugging Face", "Pydantic", "FastAPI", "Gradio"],
+  date: "December 2026",
+  links: [
+    { label: "Live demo", href: "https://huggingface.co/spaces/sriiram18/receipt-vlm" },
+    { label: "View code", href: "https://github.com/sriramsai18/Receipt-VLM" },
+  ],
+  still: "/stills/receipts.webp",
+  stillAlt: "A made-up receipt being read line by line into JSON fields, with a total that does not add up marked for checking",
+};
+
+## The problem
+
+Finance teams still retype receipts and invoices into their systems. A general vision model can read the picture, but about a third of its answers did not fit the schema I needed, and nothing showed which values it was unsure of.
+
+## The approach
+
+I fine-tuned Qwen2.5-VL-7B with 4-bit QLoRA on a single free Kaggle T4, using 1,386 receipts from two public datasets, CORD v2 and SROIE 2019. Only small adapter layers on the language side are trained. The vision part stays frozen.
+
+The two datasets label different fields. One fixed schema would have taught the model to answer `null` for a shop name that is printed but was never labelled. So each training prompt lists only the fields its source labels, and scoring skips the rest.
+
+## Architecture
+
+<Flow steps={[
+  ["Prepare", "The photo, or the first page of a PDF, is resized to fit the GPU."],
+  ["Read", "Qwen2.5-VL-7B with the trained adapter writes JSON, with a probability for every token."],
+  ["Validate", "Pydantic checks the answer. Values that do not fit are removed and listed."],
+  ["Review", "Unsure digits, totals that do not add up and unlikely dates are flagged."],
+  ["Return", "A FastAPI service or the Gradio demo gives back the fields and the flags."],
+]} />
+
+## Measured result
+
+The base model and the fine-tuned one answered the same prompt on the same 250 test receipts. A field counts only when it matches exactly, after amounts and dates are put in one format.
+
+<Results rows={[
+  ["Field-level F1, all 250 receipts", "0.821 → 0.922"],
+  ["CORD v2, 100 receipts", "0.829 → 0.948"],
+  ["SROIE 2019, 150 receipts", "0.806 → 0.880"],
+  ["Answers that fit the schema", "67.6% → 98.8%"],
+]} />
+
+I also sent 100 documents through the running API on a T4. 97.0% of the answers fit the schema and no request failed. Half were done within 16.4 seconds, and 95% within 36.1 seconds.
+
+## Limits
+
+The training receipts come from Indonesia and Malaysia only. Invoice numbers and currencies were never labelled in them, so those are likely to be the weakest fields on real invoices. Of the fields I measured, the vendor's address is the weakest, with an F1 of 0.693.
+
+At the default setting, the confidence flags mark 12.5% of the fields and catch 54.5% of the wrong ones, so an answer without a flag can still be wrong. The trained adapter, `qwen25vl-7b-receipts-qlora`, is private on Hugging Face. The live demo is the way to try it.

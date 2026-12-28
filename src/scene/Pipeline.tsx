@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CLAUSES, STAGES } from "@/lib/questions";
 import { useScene } from "@/lib/store";
-import { drawn, GATE_X, PAGE_X, questionX, random, slipMaterial, wrap } from "./paper";
+import { ASK_STOP, drawn, GATE_X, PAGE_X, questionX, random, slipMaterial, wrap } from "./paper";
 
 const KEPT = 270; // ten to a rank
 
@@ -167,7 +167,7 @@ export function AnswerPage() {
   const group = useRef<THREE.Group>(null);
   const outcome = useScene((s) => s.outcome);
   // Past the sample questions, in the Redletter section, the page always shows an answer.
-  const asked = useScene((s) => s.progress < 1.6 && Boolean(s.question));
+  const asked = useScene((s) => s.progress < ASK_STOP + 0.6 && Boolean(s.question));
   const picked = useScene((s) => s.clause);
   const clause = asked ? picked : 2;
   const colour = !asked || outcome === "answer" ? "#b3221a" : outcome === "unsure" ? "#8a5c00" : null;

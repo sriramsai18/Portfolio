@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Fragment } from "react";
 import AskPipeline from "@/components/AskPipeline";
 import AskStill from "@/components/AskStill";
 import Facts from "@/components/Facts";
@@ -35,14 +36,17 @@ export default async function Home() {
         </div>
       </section>
 
-      <section data-stop aria-label="How a question is answered" className="ask relative mx-auto max-w-[1200px] px-4 pb-24 pt-[42svh] sm:px-6 flex flex-col-reverse lg:min-h-svh lg:flex-row lg:items-center lg:gap-8 lg:py-24">
-        <div className="shrink-0 lg:w-[33rem]"><AskPipeline /></div>
-        <AskStill />
-      </section>
-
       <div id="work">
         {work.map((w, i) => (
-          <section key={w.slug} data-stop
+          <Fragment key={w.slug}>
+          {/* The sample questions run through Redletter, so they stand right before it. */}
+          {w.slug === "redletter" && (
+            <section data-stop aria-label="How a question is answered" className="ask relative mx-auto max-w-[1200px] px-4 pb-24 pt-[42svh] sm:px-6 flex flex-col-reverse lg:min-h-svh lg:flex-row lg:items-center lg:gap-8 lg:py-24">
+              <div className="shrink-0 lg:w-[33rem]"><AskPipeline /></div>
+              <AskStill />
+            </section>
+          )}
+          <section data-stop
             className={`mx-auto grid max-w-[1200px] px-4 pb-24 sm:px-6 lg:min-h-svh lg:grid-cols-2 lg:items-center lg:gap-12 lg:py-24`}>
             <div className={`slot h-[46svh] py-6 lg:h-[60svh] ${i % 2 ? "" : "lg:order-2"}`}><Still src={w.still} alt={w.stillAlt} /></div>
             <article className="sheet flex flex-col gap-5 p-5 sm:p-8">
@@ -60,6 +64,7 @@ export default async function Home() {
               </div>
             </article>
           </section>
+          </Fragment>
         ))}
       </div>
 
