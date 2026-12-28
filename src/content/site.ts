@@ -15,7 +15,7 @@ export type Doc = { title: string; detail: string; href: string | null };
 export const PROFILE = {
   name: "Sriram Sai",
   headline: "I build AI tools and the data pipelines behind them.",
-  bio: "I'm Sriram Sai, a 2026 computer science graduate. I build LLM and retrieval (RAG) systems with Python, LangChain and FAISS, and pipelines with Spark and Kafka. Currently looking for internships.",
+  bio: "I'm Sriram Sai, a 2026 computer science graduate. I train LLM and build retrieval (RAG) systems with Python, LangChain and FAISS, and pipelines with Spark and Kafka. Currently looking for internships.",
   photo: "/NANII.png",
   site: "https://sriramsailaggisetti.vercel.app",
   email: "sriramlaggisetti@gmail.com",
